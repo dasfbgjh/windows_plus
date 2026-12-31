@@ -26,6 +26,8 @@ list(APPEND PLUGIN_SOURCES
   "src/tray_icon.h"
   "src/tray_controller.cpp"
   "src/tray_controller.h"
+  "src/system_controller.cpp"
+  "src/system_controller.h"
   "src/utils.h"
   "src/webview_controller.cpp"
   "src/webview_controller.h"

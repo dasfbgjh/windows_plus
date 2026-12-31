@@ -557,7 +557,7 @@ void WindowController::HandleMethodCall(
         return;
     }
     if ( method == "toForeground" ) {
-        SetForegroundWindow( hwnd_ );
+        ToForeground();
         result->Success();
         return;
     }
@@ -974,7 +974,23 @@ void WindowController::SetFullscreen( bool fullscreen ) {
 }
 
 void WindowController::SetVisible( bool visible ) {
-    ShowWindow( hwnd_, visible ? SW_SHOW : SW_HIDE );
+    if ( !visible ) {
+        ShowWindow( hwnd_, SW_HIDE );
+        return;
+    }
+    // 最小化状态下 SW_SHOW 不会还原窗口，必须显式 SW_RESTORE
+    ShowWindow( hwnd_, IsIconic( hwnd_ ) ? SW_RESTORE : SW_SHOW );
+}
+
+void WindowController::ToForeground() {
+    if ( !hwnd_ ) {
+        return;
+    }
+    // 最小化窗口只设置前台不会展开，需要先还原再置前
+    if ( IsIconic( hwnd_ ) ) {
+        ShowWindow( hwnd_, SW_RESTORE );
+    }
+    SetForegroundWindow( hwnd_ );
 }
 
 void WindowController::SetOpacity( int opacity ) {

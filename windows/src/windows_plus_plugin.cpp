@@ -3,6 +3,7 @@
 // This must be included before many other Windows headers.
 #include <windows.h>
 
+#include "system_controller.h"
 #include "window_controller.h"
 #include "tray_controller.h"
 #include "webview_controller.h"
@@ -39,6 +40,7 @@ void WindowsPlusPlugin::RegisterWithRegistrar(
   WindowController::RegisterWithRegistrar(registrar);
   TrayController::RegisterWithRegistrar(registrar);
   WebViewController::RegisterWithRegistrar(registrar);
+  SystemController::RegisterWithRegistrar(registrar);
 }
 
 WindowsPlusPlugin::WindowsPlusPlugin() {}

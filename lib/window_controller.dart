@@ -188,6 +188,8 @@ class WindowController {
       );
 
   /// 激活窗口并置于前台
+  ///
+  /// 窗口处于最小化状态时会先还原再置前。
   static Future<void> toForeground() =>
       _channel.invokeMethod<void>('toForeground');
 
@@ -509,6 +511,8 @@ class WindowController {
   static Future<void> restore() => _channel.invokeMethod<void>('restore');
 
   /// 显示 / 隐藏窗口
+  ///
+  /// 显示时若窗口处于最小化状态会自动还原。
   static Future<void> setVisible(bool visible) => _channel.invokeMethod<void>(
         'setVisible',
         <String, Object?>{'visible': visible},

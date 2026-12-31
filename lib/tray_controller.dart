@@ -53,6 +53,9 @@ class TrayMenuItem {
   final bool radioCheck;
 
   /// 是否在新列起始位置显示
+  ///
+  /// 对应 Win32 的 `MF_MENUBARBREAK`。多列布局不受系统菜单主题支持，
+  /// 菜单一旦出现第二列就会整体退回经典绘制样式（直角、无圆角与阴影）。
   final bool barBreak;
 
   /// 子菜单项

@@ -214,108 +214,6 @@ enum WebResourceContext {
   }
 }
 
-/// 一个被拦截并挂起的 Web 请求
-///
-/// 通过 [WebViewController.requests] 获取。请求在原生侧被 deferral 挂起，
-/// 必须调用 [allow]、[respond] 或 [block] 之一才会继续，否则页面加载会一直
-/// 停在该请求上。
-class WebViewRequest {
-  WebViewRequest._({
-    required this.controller,
-    required this.requestId,
-    required this.url,
-    required this.method,
-    required this.headers,
-    required this.body,
-    required this.resourceContext,
-  });
-
-  /// 发起该请求的控制器
-  final WebViewController controller;
-
-  /// 原生侧分配的请求 ID，仅用于内部回应
-  final int requestId;
-
-  /// 请求地址
-  final String url;
-
-  /// 请求方法（GET / POST 等）
-  final String method;
-
-  /// 请求头
-  final Map<String, String> headers;
-
-  /// 请求体，非 POST 等带体请求时为空串
-  final String body;
-
-  /// 资源类型
-  final WebResourceContext resourceContext;
-
-  bool _resolved = false;
-
-  /// 是否已经回应过该请求
-  bool get isResolved => _resolved;
-
-  /// 放行请求，交由 WebView2 正常发起网络请求
-  Future<void> allow() => _resolve(allow: true);
-
-  /// 拦截请求并返回指定内容
-  Future<void> respond({
-    int statusCode = 200,
-    String reasonPhrase = 'OK',
-    Map<String, String> headers = const <String, String>{
-      'Content-Type': 'text/plain; charset=utf-8',
-    },
-    String body = '',
-  }) =>
-      _resolve(
-        allow: false,
-        statusCode: statusCode,
-        reasonPhrase: reasonPhrase,
-        headers: headers,
-        body: body,
-      );
-
-  /// 拒绝请求（默认 403 Forbidden）
-  Future<void> block({
-    int statusCode = 403,
-    String reasonPhrase = 'Forbidden',
-    Map<String, String> headers = const <String, String>{},
-    String body = '',
-  }) =>
-      _resolve(
-        allow: false,
-        statusCode: statusCode,
-        reasonPhrase: reasonPhrase,
-        headers: headers,
-        body: body,
-      );
-
-  Future<void> _resolve({
-    required bool allow,
-    int statusCode = 200,
-    String reasonPhrase = 'OK',
-    Map<String, String> headers = const <String, String>{},
-    String body = '',
-  }) async {
-    if (_resolved) {
-      return;
-    }
-    _resolved = true;
-    await controller._resolveRequest(
-      requestId: requestId,
-      allow: allow,
-      statusCode: statusCode,
-      reasonPhrase: reasonPhrase,
-      headers: headers,
-      body: body,
-    );
-  }
-
-  @override
-  String toString() => 'WebViewRequest($method $url)';
-}
-
 /// 页面发起的一次原生调用，等待 Dart 侧回应
 class WebViewNativeCall {
   WebViewNativeCall._({
@@ -349,6 +247,110 @@ class WebViewNativeCall {
   String toString() => 'WebViewNativeCall($name#$callId)';
 }
 
+/// 一个被拦截并挂起的 Web 请求
+///
+/// 通过 [WebViewController.requests] 获取。请求在原生侧被 deferral 挂起，
+/// 必须调用 [allow]、[respond] 或 [block] 之一才会继续，否则页面加载会一直
+/// 停在该请求上。
+class WebViewRequest {
+  WebViewRequest._({
+    required this.controller,
+    required this.requestId,
+    required this.url,
+    required this.method,
+    required this.headers,
+    required this.body,
+    required this.resourceContext,
+  });
+
+  /// 发起该请求的控制器
+  final WebViewController controller;
+
+  /// 原生侧分配的请求 ID，仅用于内部回应
+  final int requestId;
+
+  /// 请求地址
+  final String url;
+
+  /// 请求方法（GET / POST 等）
+  final String method;
+
+  /// 请求头
+  final Map<String, String> headers;
+
+  /// 请求体的原始字节
+  ///
+  /// 无请求体时为空
+  final Uint8List body;
+
+  /// 资源类型
+  final WebResourceContext resourceContext;
+
+  bool _resolved = false;
+
+  /// 是否已经回应过该请求
+  bool get isResolved => _resolved;
+
+  /// 放行请求，交由 WebView2 正常发起网络请求
+  Future<void> allow() => _resolve(allow: true);
+
+  /// 拦截请求并返回指定内容
+  Future<void> respond({
+    int statusCode = 200,
+    String reasonPhrase = 'OK',
+    Map<String, String> headers = const <String, String>{
+      'Content-Type': 'text/plain; charset=utf-8',
+    },
+    Uint8List? body,
+  }) =>
+      _resolve(
+        allow: false,
+        statusCode: statusCode,
+        reasonPhrase: reasonPhrase,
+        headers: headers,
+        body: body,
+      );
+
+  /// 拒绝请求（默认 403 Forbidden）
+  Future<void> block({
+    int statusCode = 403,
+    String reasonPhrase = 'Forbidden',
+    Map<String, String> headers = const <String, String>{},
+    Uint8List? body,
+  }) =>
+      _resolve(
+        allow: false,
+        statusCode: statusCode,
+        reasonPhrase: reasonPhrase,
+        headers: headers,
+        body: body,
+      );
+
+  Future<void> _resolve({
+    required bool allow,
+    int statusCode = 200,
+    String reasonPhrase = 'OK',
+    Map<String, String> headers = const <String, String>{},
+    Uint8List? body,
+  }) async {
+    if (_resolved) {
+      return;
+    }
+    _resolved = true;
+    await controller._resolveRequest(
+      requestId: requestId,
+      allow: allow,
+      statusCode: statusCode,
+      reasonPhrase: reasonPhrase,
+      headers: headers,
+      body: body,
+    );
+  }
+
+  @override
+  String toString() => 'WebViewRequest($method $url)';
+}
+
 /// 一条已收到的 Web 响应（只读观察，无法修改）
 class WebViewResponse {
   const WebViewResponse({
@@ -365,7 +367,7 @@ class WebViewResponse {
   final int statusCode;
   final String reasonPhrase;
   final Map<String, String> headers;
-  final String body;
+  final Uint8List body;
 
   static Map<String, String> _headersOf(Object? raw) {
     if (raw is! Map) {
@@ -380,6 +382,16 @@ class WebViewResponse {
     return result;
   }
 
+  static Uint8List _bytesOf(Object? raw) {
+    if (raw is Uint8List) {
+      return raw;
+    }
+    if (raw is ByteData) {
+      return raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes);
+    }
+    return Uint8List(0);
+  }
+
   static WebViewResponse? tryParse(Map<Object?, Object?> payload) {
     final Object? url = payload['url'];
     if (url is! String) {
@@ -391,7 +403,7 @@ class WebViewResponse {
       statusCode: payload['statusCode'] as int? ?? 0,
       reasonPhrase: payload['reasonPhrase'] as String? ?? '',
       headers: _headersOf(payload['headers']),
-      body: payload['body'] as String? ?? '',
+      body: _bytesOf(payload['body']),
     );
   }
 
@@ -508,10 +520,49 @@ class WebViewController {
         <String, Object?>{'id': id, 'visible': visible},
       );
 
+  /// 按可见区域裁剪原生子窗口
+  ///
+  /// [rect] 是相对控件左上角的逻辑像素区域，落在区域外的部分不会绘制、
+  /// 也不会响应鼠标。传 null 取消裁剪、恢复完整窗口。
+  ///
+  /// 一般不需要手动调用：[WebviewWidget] 会自动把控件在裁剪链中的可见矩形
+  /// 下发到这里，避免原生子窗口溢出滚动区域盖住其它内容。
+  Future<void> setClipRect(Rect? rect) => _channel.invokeMethod<void>(
+        'setClipRect',
+        <String, Object?>{
+          'id': id,
+          'rect': rect == null
+              ? null
+              : <String, Object?>{
+                  'x': rect.left.round(),
+                  'y': rect.top.round(),
+                  'width': rect.width.round(),
+                  'height': rect.height.round(),
+                },
+        },
+      );
+
   /// 当前是否可见
   Future<bool> isVisible() async =>
       await _channel.invokeMethod<bool>(
         'isVisible',
+        <String, Object?>{'id': id},
+      ) ??
+      false;
+
+  /// 设置鼠标穿透
+  ///
+  /// 开启后 WebView 不再接收任何鼠标事件，点击、滚轮都会落到下层的 Flutter
+  /// 内容上，页面内部的交互随之失效；关闭后恢复正常。
+  Future<void> setClickThrough(bool enable) => _channel.invokeMethod<void>(
+        'setClickThrough',
+        <String, Object?>{'id': id, 'enable': enable},
+      );
+
+  /// 当前是否开启了鼠标穿透
+  Future<bool> isClickThrough() async =>
+      await _channel.invokeMethod<bool>(
+        'isClickThrough',
         <String, Object?>{'id': id},
       ) ??
       false;
@@ -754,7 +805,9 @@ class WebViewController {
   /// ```dart
   /// controller.requests.listen((WebViewRequest request) async {
   ///   if (request.url.contains('/api/')) {
-  ///     await request.respond(body: '{"ok":true}');
+  ///     await request.respond(
+  ///       body: Uint8List.fromList(utf8.encode('{"ok":true}')),
+  ///     );
   ///   } else {
   ///     await request.allow();
   ///   }
@@ -769,7 +822,7 @@ class WebViewController {
             url: event.payload['url'] as String? ?? '',
             method: event.payload['method'] as String? ?? '',
             headers: WebViewResponse._headersOf(event.payload['headers']),
-            body: event.payload['body'] as String? ?? '',
+            body: WebViewResponse._bytesOf(event.payload['body']),
             resourceContext: WebResourceContext.fromValue(
               event.payload['context'] as int? ?? 0,
             ),
@@ -790,7 +843,7 @@ class WebViewController {
     required int statusCode,
     required String reasonPhrase,
     required Map<String, String> headers,
-    required String body,
+    required Uint8List? body,
   }) =>
       _channel.invokeMethod<void>('resolveRequest', <String, Object?>{
         'id': id,
@@ -799,7 +852,7 @@ class WebViewController {
         'statusCode': statusCode,
         'reasonPhrase': reasonPhrase,
         'headers': headers,
-        'body': body,
+        'body': body ?? Uint8List(0),
       });
 
   /// 后退
@@ -879,4 +932,242 @@ class WebViewController {
         <String, Object?>{'id': id},
       ) ??
       '';
+
+  /// 字符串转换为字节数组
+  static Uint8List strToBytes(String str) {
+    return Uint8List.fromList(utf8.encode(str));
+  }
+
+  /// 字节数组转换为字符串
+  static String bytesToStr(Uint8List bytes) {
+    return utf8.decode(bytes);
+  }
+}
+
+/// 把 Flutter 资源（`rootBundle` 中的文件）当作一个本地站点来服务
+///
+/// 做法是给 WebView 挂一个形如 `http://<hostName>/*` 的资源过滤器，开启请求
+/// 拦截后，凡是命中该域名的请求都由 Dart 侧直接从资源包读取内容并回写响应，
+/// 因此页面可以正常使用相对路径、同源 `fetch`、`localStorage` 等能力，而不必
+/// 依赖真实可访问的域名或本地 HTTP 服务器。
+///
+/// 使用顺序：先 [addFilter]，再 [WebViewController.setRequestInterception]，
+/// 最后在 `requests` 流里调用 [handleRequest]。三者缺一都会退化成真实网络请求。
+///
+/// ```dart
+/// final AssetService service =
+///     AssetService(hostName: 'app.test', prefix: 'assets/html');
+/// await service.addFilter(controller);
+/// await controller.setRequestInterception(true);
+/// controller.requests.listen((WebViewRequest request) {
+///   service.handleRequest(request);
+/// });
+/// controller.navigate(service.getUrl('/index.html'));
+/// ```
+class AssetService {
+  /// 虚拟站点使用的域名，例如 `app.test`
+  ///
+  /// 只需形状合法即可，不需要真实解析，也不需要备案或证书；
+  /// 但必须与页面里写死的绝对地址保持一致，否则不会被过滤器命中。
+  final String hostName;
+
+  /// 资源在 `rootBundle` 中的目录前缀（已去掉首尾 `/`）
+  ///
+  /// 例如 `assets/html` 表示请求 `/index.html` 时读取
+  /// `assets/html/index.html`；页面里的相对路径会原样拼在该前缀之后。
+  final String pathPrefix;
+
+  /// 虚拟站点根地址，由 [hostName] 拼接而成（`http://<hostName>`）
+  final String baseUrl;
+
+  /// 创建资源服务
+  ///
+  /// [prefix] 允许带首尾斜杠，内部会用 [normalizePath] 规整。
+  AssetService({
+    required this.hostName,
+    required String prefix,
+  })  : baseUrl = 'http://$hostName',
+        pathPrefix = normalizePath(prefix);
+
+  /// 去掉路径首尾的所有 `/`
+  ///
+  /// 用于把用户传入的前缀统一成可直接拼接的形式，
+  /// 避免出现 `assets//html//index.html` 这类重复分隔符。
+  static String normalizePath(String path) {
+    while (path.startsWith('/')) {
+      path = path.substring(1);
+    }
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return path;
+  }
+
+  /// 为 [controller] 注册 `http://<hostName>/*` 的资源过滤器
+  ///
+  /// 只有命中过滤器的请求才会进入拦截流程，因此这一步必须在导航之前完成。
+  /// 与 [removeFilter] 成对使用，过滤器按 URI 模式匹配，重复添加同一模式不会叠加。
+  Future<void> addFilter(WebViewController controller) async {
+    await controller.addWebResourceRequestedFilter('$baseUrl/*');
+  }
+
+  /// 移除 [addFilter] 注册的过滤器
+  ///
+  /// 移除后该域名不再进入拦截流程，请求会走真实网络；通常在销毁控制器前调用。
+  Future<void> removeFilter(WebViewController controller) async {
+    await controller.removeWebResourceRequestedFilter('$baseUrl/*');
+  }
+
+  /// 拼出虚拟站点下的完整地址，供 `navigate` 等方法使用
+  ///
+  /// [path] 需以 `/` 开头，例如 `getUrl('/index.html')`
+  /// 返回 `http://app.test/index.html`。
+  String getUrl(String path) => '$baseUrl$path';
+
+  /// 处理一条被拦截的请求，尝试用资源包里的文件作答
+  ///
+  /// 匹配顺序：
+  /// 1. 原样按 `pathPrefix + 请求路径` 读取文件（覆盖 `index.html`、图片、CSS 等）；
+  /// 2. 请求路径不带扩展名时，依次尝试补 `/index.html`、补 `.html`，并用
+  ///    一段跳转页把地址重写到真实文件名，从而让页面拿到正确的相对路径基准；
+  /// 3. 全部失败则走 [otherCallback]，未处理则由内部返回 404 文本响应。
+  ///
+  /// 返回 `true` 表示请求已由本服务回应（成功内容或 404），调用方无需再处理；
+  /// 返回 `false` 表示 URL 不属于本虚拟站点，请求仍处于挂起状态，调用方必须
+  /// 自行调用 [WebViewRequest.allow]、[WebViewRequest.block] 等回应，否则页面
+  /// 会一直停在加载中。
+  ///
+  /// [otherCallback] 在资源未命中时被调用，返回 `true` 表示调用方已自行回应
+  /// 该请求（例如转发到接口），此时不会再返回 404。
+  Future<bool> handleRequest(
+    WebViewRequest req, {
+    bool Function(WebViewRequest)? otherCallback,
+  }) async {
+    if (!req.url.startsWith(baseUrl)) return false;
+    String path = req.url.replaceFirst(baseUrl, '');
+    ByteData? data;
+    try {
+      data = await rootBundle.load(pathPrefix + path);
+      await req.respond(
+        headers: {'Content-Type': guessContentType(path)},
+        body: WebViewResponse._bytesOf(data),
+      );
+      return true;
+      // ignore: empty_catches
+    } catch (e) {}
+
+    // 资源未命中时的兜底：先交给 otherCallback，否则回 404
+    defaultResponse() async {
+      if (otherCallback != null) {
+        if (otherCallback(req)) return;
+      }
+      await req.respond(
+        statusCode: 404,
+        headers: {'Content-Type': guessContentType('.txt')},
+        body: Uint8List.fromList(utf8.encode('404 Not Found')),
+      );
+    }
+
+    // 带扩展名说明用户要的是具体文件，不做目录/无扩展名推断
+    int dotPos = path.lastIndexOf('.');
+    if (dotPos > -1) {
+      await defaultResponse();
+      return true;
+    }
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+
+    // 目录请求补 index.html
+    try {
+      data = await rootBundle.load('$pathPrefix$path/index.html');
+      await req.respond(
+        headers: {'Content-Type': guessContentType('.html')},
+        body: _redirectPage('$path/index.html'),
+      );
+      return true;
+      // ignore: empty_catches
+    } catch (e) {}
+
+    // 无扩展名请求补 .html
+    try {
+      data = await rootBundle.load('$pathPrefix$path.html');
+      await req.respond(
+        headers: {'Content-Type': guessContentType('.html')},
+        body: _redirectPage('$path.html'),
+      );
+      return true;
+      // ignore: empty_catches
+    } catch (e) {}
+
+    await defaultResponse();
+    return true;
+  }
+
+  /// 生成一段只做地址重写的空壳页面
+  ///
+  /// 用于把 `/about` 这类无扩展名地址重定向到 `/about.html`，
+  /// 同时保留原始 query，使页面内的相对路径仍以目录为基准解析。
+  Uint8List _redirectPage(String path) {
+    final String html = '''<html>
+<head><title>Redirect</title></head>
+<body><script>
+  var params = window.location.search; 
+  window.location.href = '$path' + params;
+</script></body>
+</html>''';
+    return Uint8List.fromList(utf8.encode(html));
+  }
+
+  /// 按文件扩展名推断响应的 `Content-Type`
+  ///
+  /// 扩展名不区分大小写；文本类会带上 `charset=utf-8`，因为资源包里的内容
+  /// 通常按 UTF-8 存储，缺省字符集会让中文在 WebView 中显示为乱码。
+  /// 无法识别时返回 `application/octet-stream`，交由浏览器按二进制处理。
+  static String guessContentType(String path) {
+    final int dotPos = path.lastIndexOf('.');
+    String ext = '';
+    if (dotPos > -1) {
+      ext = path.substring(dotPos);
+      ext = ext.toLowerCase();
+    }
+
+    if (ext == ".html" || ext == ".htm") return "text/html; charset=utf-8";
+    if (ext == ".css") return "text/css; charset=utf-8";
+    if (ext == ".js" || ext == ".mjs") {
+      return "application/javascript; charset=utf-8";
+    }
+    if (ext == ".json") return "application/json; charset=utf-8";
+    if (ext == ".txt" || ext == ".log") return "text/plain; charset=utf-8";
+    if (ext == ".csv") return "text/csv; charset=utf-8";
+    if (ext == ".xml") return "application/xml; charset=utf-8";
+    if (ext == ".pdf") return "application/pdf";
+    if (ext == ".zip") return "application/zip";
+    if (ext == ".wasm") return "application/wasm";
+
+    if (ext == ".svg") return "image/svg+xml";
+    if (ext == ".png") return "image/png";
+    if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+    if (ext == ".gif") return "image/gif";
+    if (ext == ".webp") return "image/webp";
+    if (ext == ".ico") return "image/x-icon";
+    if (ext == ".bmp") return "image/bmp";
+
+    if (ext == ".woff") return "font/woff";
+    if (ext == ".woff2") return "font/woff2";
+    if (ext == ".ttf") return "font/ttf";
+    if (ext == ".otf") return "font/otf";
+
+    if (ext == ".mp4") return "video/mp4";
+    if (ext == ".webm") return "video/webm";
+
+    if (ext == ".mp3") return "audio/mpeg";
+    if (ext == ".wav") return "audio/wav";
+    if (ext == ".ogg") return "audio/ogg";
+    if (ext == ".flac") return "audio/flac";
+    if (ext == ".m4a" || ext == ".aac") return "audio/mp4";
+    if (ext == ".opus") return "audio/ogg";
+    if (ext == ".wma") return "audio/x-ms-wma";
+    return "application/octet-stream";
+  }
 }

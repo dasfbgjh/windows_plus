@@ -77,6 +77,7 @@ private:
     void SetOpacity( int opacity );
     void BringToTop();
     void BringToBottom();
+    void ToForeground();
 
     // ── 窗口样式 / 外观 ──
 

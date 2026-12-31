@@ -11,6 +11,8 @@ class WindowWidget extends StatefulWidget {
   final String title;
   final String? subTitle;
   final Widget? icon;
+  final int? x;
+  final int? y;
   final int width;
   final int height;
   final int cornerRadius;
@@ -25,6 +27,7 @@ class WindowWidget extends StatefulWidget {
   final double titleBarHeight;
   final double resizeEdgeThickness;
   final double resizeCornerSize;
+  final WindowStyle style;
 
   final Function(bool maximized, Size windowSize, Offset windowPosition)?
       onStateChange;
@@ -35,6 +38,8 @@ class WindowWidget extends StatefulWidget {
     this.title = '',
     this.icon,
     this.subTitle,
+    this.x,
+    this.y,
     this.width = 750,
     this.height = 450,
     this.cornerRadius = 6,
@@ -49,11 +54,110 @@ class WindowWidget extends StatefulWidget {
     this.titleBarHeight = 44,
     this.resizeEdgeThickness = 6,
     this.resizeCornerSize = 14,
+    this.style = const WindowStyle(),
     this.onStateChange,
   });
 
   @override
   State<WindowWidget> createState() => _WindowWidgetState();
+}
+
+/// 窗口外观样式
+///
+/// 把窗口背景、边框、标题栏文字与控制按钮的视觉参数集中到一处，
+/// 通过 [WindowWidget.style] 从外部传入。颜色与文字样式字段为空时
+/// 取自当前 [Theme]，只覆盖需要调整的字段即可保持其余外观不变。
+class WindowStyle {
+  const WindowStyle({
+    this.backgroundColor,
+    this.borderColor,
+    this.borderWidth = 1,
+    this.titleBarPadding = const EdgeInsets.only(left: 14),
+    this.iconBoxSize = 22,
+    this.iconSize = 20,
+    this.iconColor,
+    this.iconTitleSpacing = 10,
+    this.titleTextStyle,
+    this.titleSubTitleSpacing = 12,
+    this.subTitleTextStyle,
+    this.buttonSize = const Size(44, 32),
+    this.buttonMargin = const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+    this.buttonBorderRadius = 6,
+    this.buttonIconSize = 16,
+    this.buttonIconColor,
+    this.buttonHoverColor,
+    this.closeButtonIconColor,
+    this.closeButtonHoverColor,
+    this.buttonAnimationDuration = const Duration(milliseconds: 120),
+    this.tooltipWaitDuration = const Duration(milliseconds: 600),
+    this.trailingSpacing = 4,
+  });
+
+  /// 窗口内容区背景色，为空时取 [ColorScheme.surface]
+  final Color? backgroundColor;
+
+  /// 窗口边框颜色，为空时取 [ColorScheme.outlineVariant]
+  final Color? borderColor;
+
+  /// 窗口边框宽度
+  final double borderWidth;
+
+  /// 标题栏左侧内容的内边距
+  final EdgeInsets titleBarPadding;
+
+  /// 标题图标占位区域尺寸
+  final double iconBoxSize;
+
+  /// 默认标题图标尺寸
+  final double iconSize;
+
+  /// 默认标题图标颜色，为空时取 [ColorScheme.primary]
+  final Color? iconColor;
+
+  /// 图标与标题之间的间距
+  final double iconTitleSpacing;
+
+  /// 标题文字样式，为空时取 [TextTheme.titleSmall]
+  final TextStyle? titleTextStyle;
+
+  /// 标题与副标题之间的间距
+  final double titleSubTitleSpacing;
+
+  /// 副标题文字样式，为空时取 [TextTheme.bodySmall]
+  final TextStyle? subTitleTextStyle;
+
+  /// 控制按钮尺寸
+  final Size buttonSize;
+
+  /// 控制按钮外边距
+  final EdgeInsets buttonMargin;
+
+  /// 控制按钮圆角
+  final double buttonBorderRadius;
+
+  /// 控制按钮图标尺寸
+  final double buttonIconSize;
+
+  /// 控制按钮图标颜色，为空时取 [ColorScheme.onSurface]
+  final Color? buttonIconColor;
+
+  /// 控制按钮悬停背景色，为空时取 [ColorScheme.onSurface] 的 8% 透明色
+  final Color? buttonHoverColor;
+
+  /// 关闭按钮悬停时的图标颜色，为空时取 [ColorScheme.onError]
+  final Color? closeButtonIconColor;
+
+  /// 关闭按钮悬停背景色，为空时取 [ColorScheme.error]
+  final Color? closeButtonHoverColor;
+
+  /// 控制按钮悬停动画时长
+  final Duration buttonAnimationDuration;
+
+  /// 控制按钮提示气泡的显示延迟
+  final Duration tooltipWaitDuration;
+
+  /// 控制按钮组右侧留白
+  final double trailingSpacing;
 }
 
 class _WindowWidgetState extends State<WindowWidget> {
@@ -78,7 +182,11 @@ class _WindowWidgetState extends State<WindowWidget> {
       await WindowController.setBorderRadius(widget.cornerRadius);
       await WindowController.setSize(widget.width, widget.height);
       await WindowController.setNoBorder(true);
-      if (widget.center) await WindowController.center();
+      if (widget.center) {
+        await WindowController.center();
+      } else if (widget.x != null && widget.y != null) {
+        await WindowController.setPosition(widget.x!, widget.y!);
+      }
 
       await WindowController.setTransparentBackground(
           widget.transparentBackground);
@@ -191,6 +299,10 @@ class _WindowWidgetState extends State<WindowWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final WindowStyle style = widget.style;
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final Color backgroundColor = style.backgroundColor ?? scheme.surface;
+    final Color borderColor = style.borderColor ?? scheme.outlineVariant;
     final double radius = _maximized ? 0 : widget.cornerRadius.toDouble();
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -201,9 +313,12 @@ class _WindowWidgetState extends State<WindowWidget> {
               borderRadius: BorderRadius.circular(radius),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xF7FCFCFE),
+                  color: backgroundColor,
                   borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(color: Colors.black.withOpacity(0.12)),
+                  border: Border.all(
+                    color: borderColor,
+                    width: style.borderWidth,
+                  ),
                 ),
                 child: Column(
                   children: <Widget>[
@@ -221,6 +336,19 @@ class _WindowWidgetState extends State<WindowWidget> {
   }
 
   Widget _buildTitleBar(BuildContext context) {
+    final WindowStyle style = widget.style;
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final TextStyle titleTextStyle = style.titleTextStyle ??
+        (textTheme.titleSmall ?? const TextStyle(fontSize: 13)).copyWith(
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        );
+    final TextStyle subTitleTextStyle = style.subTitleTextStyle ??
+        (textTheme.bodySmall ?? const TextStyle(fontSize: 11)).copyWith(
+          color: scheme.onSurfaceVariant,
+        );
+    final Color iconColor = style.iconColor ?? scheme.primary;
     return SizedBox(
       height: widget.titleBarHeight,
       child: Row(
@@ -234,38 +362,31 @@ class _WindowWidgetState extends State<WindowWidget> {
               onPanCancel: _endDrag,
               onDoubleTap: _toggleMaximize,
               child: Padding(
-                padding: const EdgeInsets.only(left: 14),
+                padding: style.titleBarPadding,
                 child: Row(
                   children: <Widget>[
                     SizedBox(
-                      width: 22,
-                      height: 22,
+                      width: style.iconBoxSize,
+                      height: style.iconBoxSize,
                       child: widget.icon ??
                           Icon(
                             Icons.widgets_outlined,
-                            size: 20,
-                            color: Theme.of(context).colorScheme.primary,
+                            size: style.iconSize,
+                            color: iconColor,
                           ),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: style.iconTitleSpacing),
                     Text(
                       widget.title,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
-                      ),
+                      style: titleTextStyle,
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: style.titleSubTitleSpacing),
                     if (widget.subTitle != null)
                       Flexible(
                         child: Text(
                           widget.subTitle!,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.black45,
-                          ),
+                          style: subTitleTextStyle,
                         ),
                       ),
                   ],
@@ -277,6 +398,7 @@ class _WindowWidgetState extends State<WindowWidget> {
             icon: Icons.remove_rounded,
             tooltip: '最小化',
             onTap: _minimize,
+            style: style,
           ),
           _WindowButton(
             icon: _maximized
@@ -284,14 +406,16 @@ class _WindowWidgetState extends State<WindowWidget> {
                 : Icons.crop_square_rounded,
             tooltip: _maximized ? '还原' : '最大化',
             onTap: _toggleMaximize,
+            style: style,
           ),
           _WindowButton(
             icon: Icons.close_rounded,
             tooltip: '关闭',
             onTap: _close,
             isClose: true,
+            style: style,
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: style.trailingSpacing),
         ],
       ),
     );
@@ -436,12 +560,14 @@ class _WindowButton extends StatefulWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    required this.style,
     this.isClose = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final WindowStyle style;
   final bool isClose;
 
   @override
@@ -453,14 +579,17 @@ class _WindowButtonState extends State<_WindowButton> {
 
   @override
   Widget build(BuildContext context) {
+    final WindowStyle style = widget.style;
+    final ColorScheme scheme = Theme.of(context).colorScheme;
     final Color hoverColor = widget.isClose
-        ? const Color(0xFFE81123)
-        : Colors.black.withOpacity(0.08);
-    final Color iconColor =
-        _hovered && widget.isClose ? Colors.white : Colors.black87;
+        ? (style.closeButtonHoverColor ?? scheme.error)
+        : (style.buttonHoverColor ?? scheme.onSurface.withOpacity(0.08));
+    final Color iconColor = _hovered && widget.isClose
+        ? (style.closeButtonIconColor ?? scheme.onError)
+        : (style.buttonIconColor ?? scheme.onSurface);
     return Tooltip(
       message: widget.tooltip,
-      waitDuration: const Duration(milliseconds: 600),
+      waitDuration: style.tooltipWaitDuration,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (PointerEnterEvent event) => setState(() => _hovered = true),
@@ -469,16 +598,20 @@ class _WindowButtonState extends State<_WindowButton> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            width: 44,
-            height: 32,
-            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            duration: style.buttonAnimationDuration,
+            width: style.buttonSize.width,
+            height: style.buttonSize.height,
+            margin: style.buttonMargin,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: _hovered ? hoverColor : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(style.buttonBorderRadius),
             ),
-            child: Icon(widget.icon, size: 16, color: iconColor),
+            child: Icon(
+              widget.icon,
+              size: style.buttonIconSize,
+              color: iconColor,
+            ),
           ),
         ),
       ),

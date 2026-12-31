@@ -1,27 +1,16 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:windows_plus_example/main.dart';
 
 void main() {
-  testWidgets('Verify Platform version', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('演示应用展示四个功能标签', (WidgetTester tester) async {
+    await tester.pumpWidget(const DemoApp());
+    // WebviewWidget 每帧都会同步占位区域，pumpAndSettle 无法收敛，这里只推进一帧
+    await tester.pump();
 
-    // Verify that platform version is retrieved.
-    expect(
-      find.byWidgetPredicate(
-        (Widget widget) => widget is Text &&
-                           widget.data!.startsWith('Running on:'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('窗口控制'), findsOneWidget);
+    expect(find.text('系统能力'), findsOneWidget);
+    expect(find.text('系统托盘'), findsOneWidget);
+    expect(find.text('WebView'), findsOneWidget);
   });
 }

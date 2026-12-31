@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+
+<body>
+    <h1>Hello World</h1>
+    <button onclick="clickMe()">点击我</button>
+    <img src="img/1.png" alt="" width="300px">
+    <script>
+        console.log('hello world');
+        function clickMe() {
+            fetch('https://www.baidu.com').then(async (value) => {
+                if (!value.ok) {
+                    console.log('请求失败');
+                    return;
+                }
+                const data = await value.text();
+                console.log(data);
+            });
+        }
+    </script>
+</body>
+
+</html>

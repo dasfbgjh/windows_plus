@@ -79,6 +79,11 @@ int JsonInt( const nlohmann::json &object, const char *key, int fallback ) {
 
 // ── IStream 与 HTTP 头辅助 ──────────────────────────────────
 
+/// 单次读取请求体 / 响应体的上限（30 MB）
+///
+/// 超限部分会被截断，避免视频等超大二进制资源经平台通道传输时占用过多内存。
+constexpr std::size_t kMaxCapturedBodyBytes = 30u * 1024u * 1024u;
+
 /// 读取 IStream 的全部内容，失败或为空时返回空串
 std::string ReadStreamAll( IStream *stream ) {
     if ( !stream ) {
@@ -89,7 +94,11 @@ std::string ReadStreamAll( IStream *stream ) {
          stat.cbSize.QuadPart <= 0 ) {
         return {};
     }
-    std::string content( static_cast<size_t>( stat.cbSize.QuadPart ), '\0' );
+    std::size_t size = static_cast<std::size_t>( stat.cbSize.QuadPart );
+    if ( size > kMaxCapturedBodyBytes ) {
+        size = kMaxCapturedBodyBytes;
+    }
+    std::string content( size, '\0' );
     ULONG read = 0;
     if ( FAILED( stream->Read( content.data(),
                                static_cast<ULONG>( content.size() ), &read ) ) ) {
@@ -189,6 +198,19 @@ std::vector<std::pair<std::string, std::string>> ParseHeaders(
         }
     }
     return result;
+}
+
+/// 把 Dart 传入的字节数组（Uint8List）解析成字节容器
+std::vector<uint8_t> ParseBytes( const flutter::EncodableMap &map,
+                                 const char *key ) {
+    const flutter::EncodableValue *value = FindArg( map, key );
+    if ( !value ) {
+        return {};
+    }
+    if ( const auto *bytes = std::get_if<std::vector<uint8_t>>( value ) ) {
+        return *bytes;
+    }
+    return {};
 }
 
 // ── 共享 Runtime 状态（进程内所有实例共用） ─────────────────
@@ -823,7 +845,7 @@ WebViewConfig WebViewConfig::FromEncodableMap(
         GetBoolArg( map, "statusBarEnabled", config.status_bar_enabled );
     config.default_context_menus_enabled =
         GetBoolArg( map, "defaultContextMenusEnabled",
-                 config.default_context_menus_enabled );
+                    config.default_context_menus_enabled );
     config.zoom_control_enabled =
         GetBoolArg( map, "zoomControlEnabled", config.zoom_control_enabled );
     config.script_enabled =
@@ -885,6 +907,13 @@ LRESULT CALLBACK WebViewInstance::HostWndProc( HWND hwnd, UINT message,
                       HostBackgroundBrush( self->config_.transparent_background ) );
         }
         return 1;
+    case WM_NCHITTEST:
+        // 命中测试返回 HTTRANSPARENT 时消息继续传给同线程的下层窗口，
+        // 与 WS_EX_TRANSPARENT 组合可确保容器自身不吞掉鼠标事件
+        if ( self && self->click_through_ ) {
+            return HTTRANSPARENT;
+        }
+        break;
     case WM_SIZE:
         // 只更新 WebView 的边界，不再移动容器自身，避免 SetWindowPos 递归
         if ( self && self->controller_ && self->created_ ) {
@@ -954,6 +983,9 @@ bool WebViewInstance::CreateHostWindow() {
     if ( visible_ ) {
         ShowWindow( host, SW_SHOWNOACTIVATE );
     }
+    // 裁剪与穿透可能在容器创建之前就已下发，这里补应用一次
+    ApplyClip();
+    ApplyClickThrough();
     return true;
 }
 
@@ -964,6 +996,9 @@ void WebViewInstance::DestroyHostWindow() {
     HWND host = host_hwnd_;
     host_hwnd_ = nullptr;
     parent_hwnd_ = nullptr;
+    // 区域随窗口一起销毁，重建容器后需要重新应用
+    clip_applied_ = false;
+    applied_clip_ = {};
     if ( IsWindow( host ) ) {
         DestroyWindow( host );
     }
@@ -994,6 +1029,63 @@ void WebViewInstance::ApplyHostBounds() {
 
     SetWindowPos( host_hwnd_, nullptr, bounds.left, bounds.top, width, height,
                   SWP_NOACTIVATE | SWP_NOZORDER );
+
+    // 区域坐标相对窗口自身，窗口移动后无需重设；尺寸变化时重新同步一次
+    ApplyClip();
+}
+
+void WebViewInstance::SetClipRect( bool has_clip, int x, int y, int width,
+                                   int height ) {
+    if ( width < 0 ) {
+        width = 0;
+    }
+    if ( height < 0 ) {
+        height = 0;
+    }
+    has_clip_ = has_clip;
+    clip_rect_.left = x;
+    clip_rect_.top = y;
+    clip_rect_.right = x + width;
+    clip_rect_.bottom = y + height;
+    ApplyClip();
+}
+
+void WebViewInstance::ApplyClip() {
+    if ( !host_hwnd_ ) {
+        return;
+    }
+
+    // 未设置裁剪：撤销区域，恢复完整窗口
+    if ( !has_clip_ ) {
+        if ( clip_applied_ ) {
+            SetWindowRgn( host_hwnd_, nullptr, TRUE );
+            clip_applied_ = false;
+            applied_clip_ = {};
+        }
+        return;
+    }
+
+    RECT physical = { Scale( clip_rect_.left ), Scale( clip_rect_.top ),
+                      Scale( clip_rect_.right ),
+                      Scale( clip_rect_.bottom ) };
+    if ( clip_applied_ && EqualRect( &applied_clip_, &physical ) ) {
+        return;
+    }
+
+    // 空区域同样交给窗口区域处理：窗口不绘制、不参与鼠标命中，
+    // 但不会改变 visible_ 状态，裁剪恢复后无需重新显示
+    HRGN region = CreateRectRgn( physical.left, physical.top, physical.right,
+                                 physical.bottom );
+    if ( !region ) {
+        return;
+    }
+    // 设置成功后区域句柄归系统所有，不能再 DeleteObject
+    if ( SetWindowRgn( host_hwnd_, region, TRUE ) == 0 ) {
+        DeleteObject( region );
+        return;
+    }
+    clip_applied_ = true;
+    applied_clip_ = physical;
 }
 
 bool WebViewInstance::Create( const WebViewConfig &config,
@@ -1402,6 +1494,8 @@ void WebViewInstance::OnControllerCompleted(
 
     controller_->put_IsVisible( visible_ ? TRUE : FALSE );
     ApplyBounds();
+    // WebView2 的子窗口在控制器就绪后才创建，穿透状态需要在此补应用一次
+    ApplyClickThrough();
 
     if ( !config_.initial_url.empty() ) {
         Navigate( config_.initial_url );
@@ -1764,7 +1858,7 @@ void WebViewInstance::OnWebResourceRequested(
     std::string url;
     std::string method;
     flutter::EncodableMap headers;
-    std::string body;
+    std::vector<uint8_t> body;
 
     LPWSTR raw_url = nullptr;
     if ( SUCCEEDED( request->get_Uri( &raw_url ) ) ) {
@@ -1783,7 +1877,9 @@ void WebViewInstance::OnWebResourceRequested(
     IStream *request_content = nullptr;
     if ( SUCCEEDED( request->get_Content( &request_content ) ) &&
          request_content ) {
-        body = ReadStreamAll( request_content );
+        // 上传文件等请求体可能是二进制数据，统一按原始字节投递
+        const std::string raw = ReadStreamAll( request_content );
+        body.assign( raw.begin(), raw.end() );
         request_content->Release();
     }
     request->Release();
@@ -1825,7 +1921,7 @@ bool WebViewInstance::ResolveRequest(
     int64_t request_id, bool allow, int status_code,
     const std::string &reason_phrase,
     const std::vector<std::pair<std::string, std::string>> &headers,
-    const std::string &body ) {
+    const std::vector<uint8_t> &body ) {
     PendingRequest pending;
     {
         std::lock_guard<std::mutex> lock( pending_mutex_ );
@@ -1930,6 +2026,9 @@ void WebViewInstance::OnWebResourceResponseReceived(
     // 响应体需要异步读取，读完后连同元信息一起转发。
     // 异步回调可能晚于实例销毁，因此只捕获存活标记与事件发送器副本，
     // 不捕获 this，避免悬空指针。
+    // 响应体以原始字节（Uint8List）投递：字符串字段会对内容做严格 UTF-8
+    // 解码，图片等二进制响应体与 GBK 等非 UTF-8 文本都会让 Dart 端
+    // StandardMessageCodec 抛 FormatException。
     std::shared_ptr<std::atomic<bool>> alive = alive_;
     auto *content_handler = new ResponseContentHandler(
         [alive, emitter = emitter_, event_id = id_, url, method, status_code,
@@ -1937,8 +2036,9 @@ void WebViewInstance::OnWebResourceResponseReceived(
             if ( !alive->load() || !emitter ) {
                 return;
             }
-            const std::string body =
+            const std::string raw =
                 SUCCEEDED( hr ) ? ReadStreamAll( stream ) : std::string();
+            const std::vector<uint8_t> body( raw.begin(), raw.end() );
 
             flutter::EncodableMap event;
             event[flutter::EncodableValue( "id" )] =
@@ -2505,6 +2605,34 @@ bool WebViewInstance::IsVisible() const {
     return visible != FALSE;
 }
 
+void WebViewInstance::SetClickThrough( bool enable ) {
+    if ( click_through_ == enable ) {
+        return;
+    }
+    click_through_ = enable;
+    ApplyClickThrough();
+}
+
+void WebViewInstance::ApplyClickThrough() {
+    if ( !host_hwnd_ || !IsWindow( host_hwnd_ ) ) {
+        return;
+    }
+
+    // 分层 + 透明样式组合，
+    // 系统在命中测试时会跳过该窗口，鼠标事件直接落到下层的 Flutter 视图。
+    LONG ex_style = GetWindowLongW( host_hwnd_, GWL_EXSTYLE );
+    if ( click_through_ ) {
+        ex_style |= WS_EX_LAYERED | WS_EX_TRANSPARENT;
+        SetWindowLongW( host_hwnd_, GWL_EXSTYLE, ex_style );
+    } else {
+        ex_style &= ~( WS_EX_LAYERED | WS_EX_TRANSPARENT );
+        SetWindowLongW( host_hwnd_, GWL_EXSTYLE, ex_style );
+    }
+    SetWindowPos( host_hwnd_, nullptr, 0, 0, 0, 0,
+                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                      SWP_FRAMECHANGED );
+}
+
 void WebViewInstance::SetFocus() {
     if ( controller_ ) {
         controller_->MoveFocus( COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC );
@@ -2949,8 +3077,28 @@ void WebViewController::HandleMethodCall(
     } else if ( method == "setVisible" ) {
         instance->SetVisible( GetBoolArg( map, "visible", true ) );
         result->Success();
+    } else if ( method == "setClipRect" ) {
+        const flutter::EncodableValue *rect_value = FindArg( map, "rect" );
+        if ( const auto *rect_map =
+                 rect_value ? std::get_if<flutter::EncodableMap>( rect_value )
+                            : nullptr ) {
+            instance->SetClipRect(
+                true, GetIntArg( *rect_map, "x", 0 ),
+                GetIntArg( *rect_map, "y", 0 ),
+                GetIntArg( *rect_map, "width", 0 ),
+                GetIntArg( *rect_map, "height", 0 ) );
+        } else {
+            instance->SetClipRect( false, 0, 0, 0, 0 );
+        }
+        result->Success();
     } else if ( method == "isVisible" ) {
         result->Success( flutter::EncodableValue( instance->IsVisible() ) );
+    } else if ( method == "setClickThrough" ) {
+        instance->SetClickThrough( GetBoolArg( map, "enable", false ) );
+        result->Success();
+    } else if ( method == "isClickThrough" ) {
+        result->Success(
+            flutter::EncodableValue( instance->IsClickThrough() ) );
     } else if ( method == "setFocus" ) {
         instance->SetFocus();
         result->Success();
@@ -3023,7 +3171,7 @@ void WebViewController::HandleMethodCall(
             static_cast<int64_t>( GetDoubleArg( map, "requestId", 0 ) ),
             GetBoolArg( map, "allow", true ), GetIntArg( map, "statusCode", 200 ),
             GetStringArg( map, "reasonPhrase", "OK" ),
-            ParseHeaders( map, "headers" ), GetStringArg( map, "body" ) );
+            ParseHeaders( map, "headers" ), ParseBytes( map, "body" ) );
         result->Success( flutter::EncodableValue( resolved ) );
     } else if ( method == "bind" ) {
         // 绑定登记在原生侧，实际处理交给 Dart 的 nativeCall 事件

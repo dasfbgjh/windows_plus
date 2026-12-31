@@ -111,8 +111,18 @@ public:
     void SetInitialBounds( int x, int y, int width, int height );
     /// 设置逻辑坐标（相对 Flutter 视图客户区，内部按 DPI 换算为物理像素）
     void SetBounds( int x, int y, int width, int height );
+    /// 设置容器窗口的可见区域（逻辑坐标，相对控件左上角）
+    ///
+    /// 通过窗口区域裁剪原生子窗口，被父级滚动、折叠等裁掉的部分不会绘制，
+    /// 也不会响应鼠标。传 has_clip 为 false 表示取消裁剪、恢复完整窗口。
+    void SetClipRect( bool has_clip, int x, int y, int width, int height );
     void SetVisible( bool visible );
     bool IsVisible() const;
+    /// 开启后鼠标事件穿透到下层 Flutter 内容，WebView 自身不再响应鼠标
+    void SetClickThrough( bool enable );
+    bool IsClickThrough() const {
+        return click_through_;
+    }
     void SetFocus();
     void SetZoomFactor( double factor );
     double GetZoomFactor() const;
@@ -168,7 +178,7 @@ public:
                          const std::string &reason_phrase,
                          const std::vector<std::pair<std::string, std::string>>
                              &headers,
-                         const std::string &body );
+                         const std::vector<uint8_t> &body );
 
     void GoBack();
     void GoForward();
@@ -254,6 +264,10 @@ private:
     void DestroyHostWindow();
     /// 把容器窗口同步到当前逻辑坐标，并让 WebView 填满容器
     void ApplyHostBounds();
+    /// 把 [clip_rect_] 换算为物理像素后应用到容器窗口区域
+    void ApplyClip();
+    /// 把 [click_through_] 应用到容器窗口及其所有子孙窗口
+    void ApplyClickThrough();
     /// 仅把 WebView 填满容器客户区（容器自身尺寸变化时使用）
     void ApplyControllerBounds();
     static LRESULT CALLBACK HostWndProc( HWND hwnd, UINT message,
@@ -291,7 +305,17 @@ private:
 
     bool has_bounds_ = false;
     RECT logical_bounds_ = {};
+    /// 是否按 [clip_rect_] 裁剪容器窗口
+    bool has_clip_ = false;
+    /// 裁剪区域，逻辑坐标，相对控件左上角
+    RECT clip_rect_ = {};
+    /// 是否已给容器窗口设置过区域
+    bool clip_applied_ = false;
+    /// 上一次应用到窗口的区域，物理像素，用于跳过重复设置
+    RECT applied_clip_ = {};
     bool visible_ = true;
+    /// 是否让鼠标事件穿透到下层 Flutter 内容
+    bool click_through_ = false;
 
     HMODULE client_dll_ = nullptr;
     CreateEnvFn create_env_fn_ = nullptr;
