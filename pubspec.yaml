@@ -1,7 +1,7 @@
 name: windows_plus
-description: "Windows 桌面增强插件：自定义窗口、系统托盘、WebView2、系统对话框与已知目录。"
-version: 0.0.2
-homepage:
+description: "Windows Desktop Plugin for Flutter"
+version: 0.0.3
+homepage: https://github.com/dasfbgjh/windows_plus
 
 environment:
   sdk: '>=3.3.4 <4.0.0'
